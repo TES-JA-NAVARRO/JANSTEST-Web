@@ -49,14 +49,12 @@ footer img{vertical-align:middle}
 <p class="note">Descarga el archivo .apk, ábrelo y acepta instalar. Si ya la tienes, se actualiza encima sin perder tus datos.</p>
 </div>
 
-<h2>Elige tu categoría</h2>
-<div class="grid">
-<a class="cat" href="https://muse.ai/s/janstest-administrativo-a-sas-xki7ixfwtgxqxws/OqxvPdoOZBjYwKlhsy1D_98dPUD9hZ1ybUJUcRhpOhQ"><span class="emoji">🗂️</span><h3>Administrativo/a</h3><p>48 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
-<a class="cat" href="https://muse.ai/s/janstest-auxiliar-administrativo-a-sas-exm7ixgaxqn7xaxa/U9PKo5BSyUYseU6TZSP_ldGo6lqFHIelBP_rwKUVv0E"><span class="emoji">🗄️</span><h3>Auxiliar Administrativo/a</h3><p>29 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
-<a class="cat" href="https://muse.ai/s/janstest-celador-a-sas-ri7ixfxzfjxwmd/U5UKFmducwIKzumJury4Qxp8NWpSm3jkGFRiRXg2Cng"><span class="emoji">🛏️</span><h3>Celador/a</h3><p>19 temas · tests, exámenes anteriores y simulacro 50+3</p><span class="go">Entrar →</span></a>
-<a class="cat" href="https://muse.ai/s/oposicion-celador-a-conductor-ccaa0196-xcj7hxalxavxeaw/juNRdr_KnqsS5HHLSbPgDyZ50xEe1F9nPmzb-HaxEfQ"><span class="emoji">🚑</span><h3>Celador/a-Conductor/a</h3><p>29 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
-<a class="cat" href="https://muse.ai/s/oposicion-enfermeria-del-sas-4b08fcc6-hg7hxpxv6xexxuxp/1wvj_NY6nUX7rCi_QCy0LGicMpxf484T8xx6ioX04AM"><span class="emoji">🩺</span><h3>Enfermería</h3><p>79 temas · tests, exámenes anteriores y supuestos clínicos</p><span class="go">Entrar →</span></a>
-<a class="cat" href="https://muse.ai/s/janstest-tcae-sas-ua7ixfpxw7pxck/JegI4cY_060Re5wMFa4Y7X_dqRQFxuDRu1kLFoFm6JU"><span class="emoji">💙</span><h3>TCAE</h3><p>29 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
+<h2>Una sola cuenta, todas las categorías</h2>
+<div class="card">
+<p><strong>JANSTEST unificada:</strong> te registras una vez y dentro eliges tu categoría. Historial, banco de errores y estadísticas van separados por categoría.</p>
+<p>🗂️ Administrativo/a · 🗄️ Auxiliar Administrativo/a · 🛏️ Celador/a · 🚑 Celador/a-Conductor/a · 🩺 Enfermería · 💙 TCAE</p>
+<a class="btn" href="https://muse.ai/s/janstest-oposiciones-sas-xqb7j1xwxfxa6b0/xfatCQVBa6kJ7ABGsy_-abPPtWXNR8eZd40_kwYFzNA">▶️ Entrar en JANSTEST</a>
+<p class="note">Si venías de una categoría suelta, regístrate de nuevo: es la cuenta única nueva.</p>
 </div>
 
 <h2>🍎 En iPhone / iPad</h2>
@@ -66,9 +64,9 @@ footer img{vertical-align:middle}
 <li>Abre esta página en <strong>Safari</strong>.</li>
 <li>Toca <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba).</li>
 <li>Elige <strong>«Añadir a pantalla de inicio»</strong>.</li>
-<li>Entra en tu categoría y crea tu cuenta gratuita: tu historial queda guardado en tu cuenta.</li>
+<li>Entra en JANSTEST y crea tu cuenta gratuita única: tu historial queda guardado por categoría.</li>
 </ol>
-<p class="note">Necesita conexión a internet para entrar y sincronizar tu progreso. Cada categoría tiene su propia cuenta.</p>
+<p class="note">Necesita conexión a internet para entrar y sincronizar tu progreso. Una sola cuenta para todas las categorías.</p>
 </div>
 
 <h2>Cómo funciona</h2>
@@ -92,8 +90,8 @@ footer img{vertical-align:middle}
  var isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
  var line=document.getElementById('deviceLine');
  if(isAndroid){document.getElementById('androidBox').style.display='block';line.textContent='En Android, descarga la app oficial 👇';}
- else if(isIOS){line.textContent='🍎 Versión web para iPhone: elige tu categoría 👇';}
- else{line.textContent='Elige tu categoría y a estudiar 👇';}
+ else if(isIOS){line.textContent='🍎 Versión web para iPhone: una sola cuenta 👇';}
+ else{line.textContent='Una sola cuenta y a estudiar 👇';}
  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
 })();
 </script>
