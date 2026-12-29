@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JANSTEST Oposiciones SAS — Web para iPhone y Android</title>
+<meta name="description" content="JANSTEST Oposiciones SAS gratis: Administrativo/a, Auxiliar Administrativo/a, Celador/a, Celador/a-Conductor/a, Enfermería y TCAE. Tests por temas, exámenes oficiales anteriores, simulacro diario y banco de errores.">
+<meta name="theme-color" content="#0b3d91">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JANSTEST">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#eef4fb;color:#10233f}
+header{background:linear-gradient(160deg,#0b3d91,#0e7c86);color:#fff;text-align:center;padding:28px 18px 22px}
+header img{width:132px;height:132px;border-radius:28px;box-shadow:0 10px 28px rgba(0,0,0,.35);background:#fff}
+h1{margin:14px 0 4px;font-size:34px;letter-spacing:.5px}header p{margin:4px auto;max-width:560px;font-size:17px;line-height:1.45}
+main{max-width:760px;margin:0 auto;padding:18px 14px 30px}
+h2{font-size:21px;margin:22px 4px 10px}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:620px){.grid{grid-template-columns:1fr 1fr}}
+a.cat{display:block;background:#fff;border-radius:18px;padding:18px;text-decoration:none;color:inherit;box-shadow:0 3px 14px rgba(11,61,145,.12);border:2px solid transparent}
+a.cat:active{border-color:#0e7c86}
+.cat .emoji{font-size:30px}.cat h3{margin:8px 0 4px;font-size:20px}.cat p{margin:0;color:#42597a;line-height:1.4;font-size:15px}
+.cat .go{display:inline-block;margin-top:12px;background:#0b3d91;color:#fff;font-weight:700;padding:10px 16px;border-radius:999px}
+.card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 3px 14px rgba(11,61,145,.12);line-height:1.55}
+.card ol{margin:8px 0;padding-left:22px}
+.btn{display:block;text-align:center;background:#ff7a00;color:#fff;font-weight:800;font-size:18px;text-decoration:none;padding:16px;border-radius:16px;margin-top:10px}
+.note{color:#42597a;font-size:15px}
+footer{text-align:center;color:#42597a;font-size:14px;padding:10px 16px 34px;line-height:1.6}
+footer img{vertical-align:middle}
+#androidBox{display:none}
+</style>
+</head>
+<body>
+<header>
+<img src="icon.png" alt="Logo JANSTEST: hámster sanitario">
+<h1>JANSTEST</h1>
+<p><strong>Oposiciones SAS</strong> 🐹🚑</p>
+<p>Tests por temas, exámenes oficiales anteriores, preguntas más repetidas, simulacro diario y banco de errores. Gratis.</p>
+<p id="deviceLine"></p>
+</header>
+<main>
+<div class="card" id="androidBox">
+<strong>📱 Estás en Android:</strong> la mejor experiencia es la app oficial, con las seis categorías dentro.
+<a class="btn" href="https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest">⬇️ Descargar la app Android (APK)</a>
+<p class="note">Descarga el archivo .apk, ábrelo y acepta instalar. Si ya la tienes, se actualiza encima sin perder tus datos.</p>
+</div>
+
+<h2>Elige tu categoría</h2>
+<div class="grid">
+<a class="cat" href="https://muse.ai/s/janstest-administrativo-a-sas-xki7ixfwtgxqxws/OqxvPdoOZBjYwKlhsy1D_98dPUD9hZ1ybUJUcRhpOhQ"><span class="emoji">🗂️</span><h3>Administrativo/a</h3><p>48 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
+<a class="cat" href="https://muse.ai/s/janstest-auxiliar-administrativo-a-sas-exm7ixgaxqn7xaxa/U9PKo5BSyUYseU6TZSP_ldGo6lqFHIelBP_rwKUVv0E"><span class="emoji">🗄️</span><h3>Auxiliar Administrativo/a</h3><p>29 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
+<a class="cat" href="https://muse.ai/s/janstest-celador-a-sas-ri7ixfxzfjxwmd/U5UKFmducwIKzumJury4Qxp8NWpSm3jkGFRiRXg2Cng"><span class="emoji">🛏️</span><h3>Celador/a</h3><p>19 temas · tests, exámenes anteriores y simulacro 50+3</p><span class="go">Entrar →</span></a>
+<a class="cat" href="https://muse.ai/s/oposicion-celador-a-conductor-ccaa0196-xcj7hxalxavxeaw/juNRdr_KnqsS5HHLSbPgDyZ50xEe1F9nPmzb-HaxEfQ"><span class="emoji">🚑</span><h3>Celador/a-Conductor/a</h3><p>29 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
+<a class="cat" href="https://muse.ai/s/oposicion-enfermeria-del-sas-4b08fcc6-hg7hxpxv6xexxuxp/1wvj_NY6nUX7rCi_QCy0LGicMpxf484T8xx6ioX04AM"><span class="emoji">🩺</span><h3>Enfermería</h3><p>79 temas · tests, exámenes anteriores y supuestos clínicos</p><span class="go">Entrar →</span></a>
+<a class="cat" href="https://muse.ai/s/janstest-tcae-sas-ua7ixfpxw7pxck/JegI4cY_060Re5wMFa4Y7X_dqRQFxuDRu1kLFoFm6JU"><span class="emoji">💙</span><h3>TCAE</h3><p>29 temas · tests, exámenes anteriores y simulacro 75+3</p><span class="go">Entrar →</span></a>
+</div>
+
+<h2>🍎 En iPhone / iPad</h2>
+<div class="card">
+<p>En iPhone JANSTEST se usa desde el navegador, sin instalar nada de la App Store:</p>
+<ol>
+<li>Abre esta página en <strong>Safari</strong>.</li>
+<li>Toca <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba).</li>
+<li>Elige <strong>«Añadir a pantalla de inicio»</strong>.</li>
+<li>Entra en tu categoría y crea tu cuenta gratuita: tu historial queda guardado en tu cuenta.</li>
+</ol>
+<p class="note">Necesita conexión a internet para entrar y sincronizar tu progreso. Cada categoría tiene su propia cuenta.</p>
+</div>
+
+<h2>Cómo funciona</h2>
+<div class="card">
+<p>✅ Cuenta gratuita con historial privado por persona<br>
+✅ Justificación de cada respuesta en modo práctica<br>
+✅ Simulacro diario y simulacro oficial cronometrado<br>
+✅ Banco de errores y repaso espaciado<br>
+✅ Preguntas más repetidas en exámenes anteriores, con refuerzo</p>
+</div>
+</main>
+<footer>
+<p>Desarrollo conjunto de TES JA NAVARRO SABORIDO &amp; MUSE</p>
+<p>© 2026 TES JA NAVARRO SABORIDO · Uso personal gratuito · Uso comercial o redistribución solo con autorización previa del autor</p>
+<p><img src="https://hits.sh/tes-ja-navarro.github.io/JANSTEST-Web.svg?style=flat-square&label=visitas&color=0b3d91&labelColor=0e7c86" alt="Contador de visitas"></p>
+</footer>
+<script>
+(function(){
+ var ua=navigator.userAgent||"";
+ var isAndroid=/Android/i.test(ua);
+ var isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+ var line=document.getElementById('deviceLine');
+ if(isAndroid){document.getElementById('androidBox').style.display='block';line.textContent='En Android, descarga la app oficial 👇';}
+ else if(isIOS){line.textContent='🍎 Versión web para iPhone: elige tu categoría 👇';}
+ else{line.textContent='Elige tu categoría y a estudiar 👇';}
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
+})();
+</script>
+</body>
+</html>
