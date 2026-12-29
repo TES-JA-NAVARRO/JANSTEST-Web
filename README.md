@@ -3,8 +3,9 @@
 Página web de JANSTEST para iPhone/iPad y ordenador, publicada en GitHub Pages:
 https://tes-ja-navarro.github.io/JANSTEST-Web/
 
-Selector de las seis categorías del SAS (Administrativo/a, Auxiliar Administrativo/a,
-Celador/a, Celador/a-Conductor/a, Enfermería y TCAE) que enlaza a cada aplicación web.
+JANSTEST unificada: una sola cuenta para las seis categorías del SAS (Administrativo/a,
+Auxiliar Administrativo/a, Celador/a, Celador/a-Conductor/a, Enfermería y TCAE),
+integradas dentro de la misma aplicación.
 En Android muestra el botón de descarga de la APK oficial:
 https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest
 
