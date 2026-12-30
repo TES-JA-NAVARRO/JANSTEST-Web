@@ -29,6 +29,11 @@ let quiz = null;             // test en curso
 let temporizador = null;
 
 const esAndroid = /Android/i.test(navigator.userAgent || "");
+// La APK oficial se identifica en el user agent (JANSTEST-Android/x.y.z):
+// dentro de ella no se ofrece descargar la APK, solo buscar actualizaciones.
+const apkMatch = /JANSTEST-Android\/([\d.]+)/.exec(navigator.userAgent || "");
+const esApk = !!apkMatch;
+const versionApk = apkMatch ? apkMatch[1] : "";
 const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (/Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
 
@@ -221,12 +226,65 @@ function avisoLocal() {
     y la app Android. Sin conexión puedes seguir estudiando: se sincroniza al volver la red.</div>`;
 }
 function botonApk() {
+  if (esApk) {
+    // Ya está dentro de la app instalada: nada de descargar la APK otra vez,
+    // solo buscar actualizaciones (también se comprueban solas al abrir).
+    return `<div class="card"><h3>🔄 Actualizaciones</h3>
+      <p class="note" style="margin:4px 0">Versión instalada: <strong>v${esc(versionApk)}</strong>.
+      Cada vez que abres la app se comprueba si hay una versión nueva y, si la hay,
+      te salta el aviso para descargarla. Se instala encima sin perder tu cuenta ni tu historial.</p>
+      <button class="btn bloque" onclick="buscarActualizaciones(this)">Buscar actualizaciones</button>
+      <div id="actualizacionMsg"></div></div>`;
+  }
   if (!esAndroid) return "";
   return `<div class="card"><strong>📱 Estás en Android:</strong> también tienes la app oficial,
     con las seis categorías dentro.
     <a class="btn naranja bloque" href="${APK_URL}">⬇️ Descargar la app Android (APK)</a>
     <p class="note">Descarga el archivo .apk, ábrelo y acepta instalar. Si ya la tienes,
     se actualiza encima sin perder tus datos. La misma cuenta de esta web sirve en la app: tu historial se sincroniza.</p></div>`;
+}
+function esVersionNueva(candidata, actual) {
+  const a = String(candidata).split(".").map((n) => parseInt(n, 10) || 0);
+  const b = String(actual).split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return false;
+}
+function avisoActualizacion(version) {
+  if (document.getElementById("avisoActualizacion")) return;
+  const div = document.createElement("div");
+  div.id = "avisoActualizacion";
+  div.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;" +
+    "background:#0b3d91;color:#fff;border-radius:16px;padding:16px;" +
+    "box-shadow:0 8px 30px rgba(0,0,0,.35);line-height:1.5";
+  div.innerHTML = `<strong>🔄 Nueva versión de JANSTEST (v${esc(version)})</strong><br>
+    Se instala encima de la v${esc(versionApk)} sin perder tu cuenta ni tu historial.
+    <a class="btn naranja bloque" href="${APK_URL}">⬇️ Descargar la actualización</a>
+    <button class="btn gris bloque" onclick="document.getElementById('avisoActualizacion').remove()">Ahora no</button>`;
+  document.body.appendChild(div);
+}
+async function buscarActualizaciones(btn) {
+  const msg = document.getElementById("actualizacionMsg");
+  if (btn) { btn.disabled = true; btn.textContent = "Buscando…"; }
+  try {
+    const r = await fetch("https://api.github.com/repos/TES-JA-NAVARRO/JANSTEST/releases/latest",
+      { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const ultima = String((await r.json()).tag_name || "").replace(/^v/, "");
+    if (ultima && esVersionNueva(ultima, versionApk)) {
+      avisoActualizacion(ultima);
+      if (msg) msg.innerHTML = `<div class="ok">Hay una versión nueva (v${esc(ultima)}):
+        descárgala desde el aviso de abajo.</div>`;
+    } else if (msg) {
+      msg.innerHTML = `<div class="ok">Ya tienes la última versión (v${esc(versionApk)}). ✅</div>`;
+    }
+  } catch (e) {
+    if (msg) msg.innerHTML = `<div class="error">No se pudo comprobar ahora mismo.
+      Revisa tu conexión y vuelve a intentarlo.</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Buscar actualizaciones"; }
+  }
 }
 function guiaSafari() {
   return `<div class="card"><h3>🍎 En iPhone / iPad (Safari)</h3>
@@ -1004,7 +1062,7 @@ function vistaCuenta() {
       <button class="btn verde bloque" id="btnExportar">⬇️ Descargar mi copia</button>
     </div>
     ${botonApk()}
-    ${guiaSafari()}`;
+    ${esApk ? "" : guiaSafari()}`;
   document.getElementById("btnCambiarClave").onclick = async () => {
     const clave = document.getElementById("nuevaClave").value;
     const msg = document.getElementById("cuentaMsg");
@@ -1121,6 +1179,9 @@ async function vistaAdmin() {
 /* ---------- Arranque ---------- */
 (async function arrancar() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+  // Dentro de la APK: comprobación automática de actualización al abrir;
+  // si hay versión nueva salta el aviso con la descarga.
+  if (esApk) buscarActualizaciones(null);
   // Enlace de recuperación/confirmación: Supabase vuelve con tokens en el hash,
   // o con error=... si el enlace caducó o ya se usó.
   if (location.hash.includes("access_token=") || location.hash.includes("error=")) {
