@@ -104,6 +104,17 @@ returns boolean language sql security definer set search_path = public stable as
 $$;
 grant execute on function public.usuario_disponible(text) to anon, authenticated;
 
+-- Permisos de tabla para la API (PostgREST). Sin esto, aunque las tablas
+-- existan y RLS esté bien, la web recibe «permission denied for table
+-- profiles» al leer el perfil tras registrarse/entrar. RLS sigue mandando:
+-- cada usuario solo ve y toca lo suyo (y el admin, todo).
+grant usage on schema public to anon, authenticated;
+grant select, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.datos_categoria to authenticated;
+grant execute on function public.es_admin() to authenticated;
+grant execute on function public.cuenta_activa() to authenticated;
+notify pgrst, 'reload schema';
+
 -- OPCIONAL pero recomendado para que el registro entre al momento sin
 -- confirmar correo: Authentication > Sign In / Providers > Email >
 -- desactivar "Confirm email". Si lo dejas activado, cada usuario debe
