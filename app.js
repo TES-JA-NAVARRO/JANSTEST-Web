@@ -37,7 +37,8 @@ const apkMatch = /JANSTEST-Android\/([\d.]+)/.exec(navigator.userAgent || "");
 const esApk = !!apkMatch || /;\s*wv\)/i.test(navigator.userAgent || "") ||
   (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 const versionApk = apkMatch ? apkMatch[1] : "";
-const VERSION_WEB = "10";
+const VERSION_WEB = "11";
+const VERSION_LEGAL = "1.0";
 const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (/Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
 
@@ -322,12 +323,47 @@ async function cerrarSesion() {
   usuario = null; categoria = null; datos = null; quiz = null; mapaDatos = {};
   pararTemporizador(); pintarBarraUsuario(); vistaAcceso();
 }
+
+/* ---------- Aviso legal / descargo ---------- */
+function avisoLegalCorto() {
+  return `<div class="aviso"><strong>⚖️ Herramienta privada y no oficial:</strong>
+    JANSTEST no pertenece ni está avalada por el SAS o la Junta de Andalucía.
+    Es material de práctica: puede contener errores y no garantiza aprobar ni obtener plaza.
+    Verifica siempre convocatoria, temario, plazos y resultados en el BOJA y en los canales oficiales.
+    <button class="enlaceLegal" type="button" data-legal>Leer aviso legal, condiciones y privacidad</button></div>`;
+}
+async function vistaLegal() {
+  pararTemporizador(); quiz = null;
+  app.innerHTML = `<div class="cargando">Cargando aviso legal…</div>`;
+  try {
+    const r = await fetch("legal.html", { cache: "no-store" });
+    if (!r.ok) throw new Error("No se pudo cargar el aviso legal.");
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const legal = doc.getElementById("legal");
+    app.innerHTML = `<button class="btn gris" id="btnVolverLegal">← Volver</button>
+      <div class="card legalTexto">${legal ? legal.innerHTML : "Aviso legal no disponible."}</div>`;
+    const volver = document.getElementById("btnVolverLegal");
+    volver.onclick = () => usuario ? vistaCategorias() : vistaAcceso();
+    app.querySelectorAll('a[href="./"]').forEach((a) => {
+      a.onclick = (ev) => { ev.preventDefault(); volver.onclick(); };
+    });
+  } catch (e) {
+    app.innerHTML = `<div class="card"><div class="error">${esc(e.message)}</div>
+      <p><a href="legal.html" target="_blank" rel="noopener">Abrir aviso legal</a></p></div>`;
+  }
+  window.scrollTo(0, 0);
+}
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-legal]")) vistaLegal();
+});
+
 /* ---------- Acceso: login / registro en Supabase ---------- */
 function vistaAcceso(mensaje, esError) {
   pararTemporizador(); quiz = null;
   app.innerHTML = `
     ${avisoLocal()}
     ${botonApk()}
+    ${avisoLegalCorto()}
     <div class="card">
       <h2 style="margin-top:0">Entrar en JANSTEST</h2>
       <p class="note">Una sola cuenta para las seis categorías, con historial y banco de
@@ -415,6 +451,12 @@ function vistaAcceso(mensaje, esError) {
       <input id="regClave" type="password" autocomplete="new-password">
       <label for="regClave2">Repite la contraseña</label>
       <input id="regClave2" type="password" autocomplete="new-password">
+      <label class="aceptacionLegal" for="regAceptaLegal">
+        <input id="regAceptaLegal" type="checkbox">
+        <span>He leído y acepto el <a href="legal.html" target="_blank" rel="noopener">aviso legal, el descargo de responsabilidad, las condiciones de uso y la privacidad</a>.
+        Entiendo que JANSTEST es privado y no oficial, que puede contener errores y que no garantiza aprobar ni obtener plaza.
+        Declaro que tengo al menos 14 años o autorización de mi representante legal.</span>
+      </label>
       <button class="btn naranja bloque" id="btnRegistrar">Crear mi cuenta gratuita</button>
       <div id="accesoError"></div>`;
     document.getElementById("btnRegistrar").onclick = async () => {
@@ -430,6 +472,7 @@ function vistaAcceso(mensaje, esError) {
       if (email !== email2) { err.innerHTML = `<div class="error">Los dos correos no coinciden. Escríbelos igual para confirmar que tu correo está bien.</div>`; return; }
       if (clave.length < 6) { err.innerHTML = `<div class="error">La contraseña debe tener al menos 6 caracteres.</div>`; return; }
       if (clave !== clave2) { err.innerHTML = `<div class="error">Las contraseñas no coinciden.</div>`; return; }
+      if (!document.getElementById("regAceptaLegal").checked) { err.innerHTML = `<div class="error">Para crear la cuenta debes leer y aceptar el aviso legal, las condiciones de uso y la privacidad.</div>`; return; }
       err.innerHTML = `<p class="note">Creando tu cuenta…</p>`;
       try {
         const libre = await sbFetch("/rest/v1/rpc/usuario_disponible", { method: "POST",
@@ -437,7 +480,7 @@ function vistaAcceso(mensaje, esError) {
         if (!libre) { err.innerHTML = `<div class="error">Ese usuario ya existe. Elige otro.</div>`; return; }
         const d = await sbFetch("/auth/v1/signup", { method: "POST",
           body: JSON.stringify({ email, password: clave,
-            data: { nombre, username: nombreUsuario } }) });
+            data: { nombre, username: nombreUsuario, legal_aceptado_version: VERSION_LEGAL, legal_aceptado_fecha: new Date().toISOString() } }) });
         if (d.access_token) {
           guardarSesionSb(d);
           usuario = { id: d.user.id };
@@ -491,6 +534,7 @@ function vistaCategorias() {
         <span class="etiqueta" style="margin-top:10px">Entrar ▶️</span></button>`;
     }).join("")}
     </div>
+    ${avisoLegalCorto()}
     ${esIOS ? guiaSafari() : ""}`;
   app.querySelectorAll("[data-cat]").forEach((b) => { b.onclick = () => abrirCategoria(b.dataset.cat); });
   window.scrollTo(0, 0);
@@ -1067,6 +1111,11 @@ function vistaCuenta() {
       las categorías, por si quieres guardarlo aparte.</p>
       <button class="btn verde bloque" id="btnExportar">⬇️ Descargar mi copia</button>
     </div>
+    <div class="card"><h3>⚖️ Aviso legal y privacidad</h3>
+      <p class="note">JANSTEST es una herramienta privada y no oficial. Consulta el descargo de responsabilidad,
+      las condiciones de uso, la propiedad intelectual y cómo se tratan tus datos en Supabase.</p>
+      <button class="btn gris bloque" type="button" data-legal>Leer aviso legal, condiciones y privacidad</button>
+    </div>
     ${botonApk(true)}
     ${esApk ? "" : guiaSafari()}`;
   document.getElementById("btnCambiarClave").onclick = async () => {
@@ -1193,11 +1242,11 @@ async function vistaAdmin() {
   if ("serviceWorker" in navigator) {
     let recargando = false;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (recargando || sessionStorage.getItem("janstest_sw_reload_v10")) return;
-      recargando = true; sessionStorage.setItem("janstest_sw_reload_v10", "1");
+      if (recargando || sessionStorage.getItem("janstest_sw_reload_v11")) return;
+      recargando = true; sessionStorage.setItem("janstest_sw_reload_v11", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=10", { updateViaCache: "none" })
+    navigator.serviceWorker.register("sw.js?v=11", { updateViaCache: "none" })
       .then(function (reg) { return reg.update(); }).catch(function () {});
   }
   // Dentro de la APK: comprobación automática de actualización al abrir;
