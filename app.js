@@ -32,8 +32,12 @@ const esAndroid = /Android/i.test(navigator.userAgent || "");
 // La APK oficial se identifica en el user agent (JANSTEST-Android/x.y.z):
 // dentro de ella no se ofrece descargar la APK, solo buscar actualizaciones.
 const apkMatch = /JANSTEST-Android\/([\d.]+)/.exec(navigator.userAgent || "");
-const esApk = !!apkMatch;
+// Detección robusta: APK oficial, cualquier WebView Android (; wv) o PWA instalada
+// (standalone): en todos esos casos la app ya está instalada, no se ofrece la APK.
+const esApk = !!apkMatch || /;\s*wv\)/i.test(navigator.userAgent || "") ||
+  (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 const versionApk = apkMatch ? apkMatch[1] : "";
+const VERSION_WEB = "9";
 const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (/Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
 
@@ -230,7 +234,7 @@ function botonApk() {
     // Ya está dentro de la app instalada: nada de descargar la APK otra vez,
     // solo buscar actualizaciones (también se comprueban solas al abrir).
     return `<div class="card"><h3>🔄 Actualizaciones</h3>
-      <p class="note" style="margin:4px 0">Versión instalada: <strong>v${esc(versionApk)}</strong>.
+      <p class="note" style="margin:4px 0">${versionApk ? `Versión instalada: <strong>v${esc(versionApk)}</strong>.` : "Ya estás dentro de la app instalada."}
       Cada vez que abres la app se comprueba si hay una versión nueva y, si la hay,
       te salta el aviso para descargarla. Se instala encima sin perder tu cuenta ni tu historial.</p>
       <button class="btn bloque" onclick="buscarActualizaciones(this)">Buscar actualizaciones</button>
@@ -1178,7 +1182,22 @@ async function vistaAdmin() {
 
 /* ---------- Arranque ---------- */
 (async function arrancar() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+  const pie = document.querySelector("footer");
+  if (pie && !document.getElementById("versionWeb")) {
+    const p = document.createElement("p"); p.id = "versionWeb";
+    p.textContent = "JANSTEST Web v" + VERSION_WEB + (esApk ? " · dentro de la app" : "");
+    pie.appendChild(p);
+  }
+  if ("serviceWorker" in navigator) {
+    let recargando = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (recargando || sessionStorage.getItem("janstest_sw_reload_v9")) return;
+      recargando = true; sessionStorage.setItem("janstest_sw_reload_v9", "1");
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js?v=9", { updateViaCache: "none" })
+      .then(function (reg) { return reg.update(); }).catch(function () {});
+  }
   // Dentro de la APK: comprobación automática de actualización al abrir;
   // si hay versión nueva salta el aviso con la descarga.
   if (esApk) buscarActualizaciones(null);
