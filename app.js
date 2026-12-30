@@ -1,6 +1,6 @@
 "use strict";
 /* JANSTEST Oposiciones SAS — versión web estática (GitHub Pages).
-   Cuentas e historial SOLO en este dispositivo (localStorage), sin servidor. */
+   Cuentas reales en Supabase (historial sincronizado); caché local para offline. */
 
 const CATEGORIAS = [
   { id: "administrativo", nombre: "Administrativo/a", emoji: "🗂️", temas: 48 },
@@ -11,6 +11,8 @@ const CATEGORIAS = [
   { id: "tcae", nombre: "TCAE", emoji: "💙", temas: 29 },
 ];
 const APK_URL = "https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest/download/JANSTEST-Oposiciones-SAS.apk";
+const SUPABASE_URL = "https://uzkjrswxjrjfoverzrdw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_mCy2i4-HZy4G5jjQ4hB_dw_k1UtPQZn";
 const K_USERS = "janstest_users_v1";
 const K_SESSION = "janstest_session_v1";
 const K_DATA = "janstest_data_v1";
@@ -39,39 +41,89 @@ function leer(clave, defecto) {
 }
 function guardar(clave, valor) { localStorage.setItem(clave, JSON.stringify(valor)); }
 function usuarios() { return leer(K_USERS, []); }
-function guardarUsuarios(u) { guardar(K_USERS, u); }
-function datosUsuario() {
-  const todo = leer(K_DATA, {});
-  if (!todo[usuario.id]) todo[usuario.id] = {};
-  return todo;
-}
+let mapaDatos = {}; // categoria -> {historial, errores} del usuario en sesión (nube + caché)
+function claveCacheDatos() { return "janstest_cloud_cache_" + (usuario ? usuario.id : "anon"); }
 function datosCategoria(catId) {
-  const todo = datosUsuario();
-  if (!todo[usuario.id][catId]) todo[usuario.id][catId] = { historial: [], errores: {} };
-  return todo[usuario.id][catId];
+  if (!mapaDatos[catId]) mapaDatos[catId] = { historial: [], errores: {} };
+  return mapaDatos[catId];
 }
+function guardarCacheLocal() {
+  try { guardar(claveCacheDatos(), mapaDatos); } catch (e) {}
+}
+let sincronizando = null;
 function guardarDatosCategoria(catId, dc) {
-  const todo = datosUsuario();
-  todo[usuario.id][catId] = dc;
-  guardar(K_DATA, todo);
+  mapaDatos[catId] = dc; guardarCacheLocal();
+  if (!sesion) return;
+  guardar("janstest_pendiente_" + usuario.id, true);
+  clearTimeout(sincronizando);
+  sincronizando = setTimeout(() => sincronizarCategoria(catId), 800);
+}
+async function sincronizarCategoria(catId) {
+  if (!sesion || !navigator.onLine) return;
+  try {
+    await sbFetch("/rest/v1/datos_categoria?on_conflict=user_id,categoria", {
+      method: "POST", headers: { Prefer: "resolution=merge-duplicates" },
+      body: JSON.stringify({ user_id: usuario.id, categoria: catId,
+        historial: mapaDatos[catId].historial || [], errores: mapaDatos[catId].errores || {},
+        actualizado: new Date().toISOString() }) });
+    localStorage.removeItem("janstest_pendiente_" + usuario.id);
+  } catch (e) { /* queda pendiente; se reintenta al entrar o al volver la conexión */ }
+}
+async function sincronizarTodo() {
+  for (const c of CATEGORIAS) if (mapaDatos[c.id]) await sincronizarCategoria(c.id);
+}
+window.addEventListener("online", () => { if (sesion) sincronizarTodo(); });
+
+/* ---------- Supabase (Auth + PostgREST, sin librerías) ---------- */
+let sesion = leer("janstest_sb_session", null); // {access_token, refresh_token, expira}
+async function sbFetch(ruta, opciones) {
+  opciones = opciones || {};
+  const headers = Object.assign({ apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    sesion ? { Authorization: "Bearer " + sesion.access_token } : {}, opciones.headers || {});
+  let r = await fetch(SUPABASE_URL + ruta, Object.assign({}, opciones, { headers }));
+  if (r.status === 401 && sesion && sesion.refresh_token && !opciones._reintento) {
+    if (await refrescarSesion()) return sbFetch(ruta, Object.assign({}, opciones, { _reintento: true }));
+  }
+  if (!r.ok) {
+    let msg = "Error " + r.status;
+    try { const j = await r.json(); msg = j.msg || j.message || j.error_description || j.error || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  const texto = await r.text();
+  return texto ? JSON.parse(texto) : null;
+}
+function guardarSesionSb(datos) {
+  sesion = { access_token: datos.access_token, refresh_token: datos.refresh_token,
+    expira: Date.now() + (datos.expires_in || 3600) * 1000 };
+  guardar("janstest_sb_session", sesion);
+}
+async function refrescarSesion() {
+  try {
+    const r = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+      method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: sesion.refresh_token }) });
+    if (!r.ok) return false;
+    guardarSesionSb(await r.json()); return true;
+  } catch (e) { return false; }
+}
+async function cargarPerfilYDatos() {
+  const perfiles = await sbFetch("/rest/v1/profiles?id=eq." + usuario.id + "&select=*");
+  if (!perfiles.length) throw new Error("Tu perfil aún no existe. Si acabas de registrarte, confirma tu correo y vuelve a entrar.");
+  const pf = perfiles[0];
+  usuario = { id: pf.id, nombre: pf.nombre || pf.username, usuario: pf.username,
+    email: pf.email, admin: !!pf.admin, activo: !!pf.activo, creado: pf.creado };
+  if (!usuario.activo) throw new Error("Esta cuenta está desactivada por el administrador.");
+  mapaDatos = leer(claveCacheDatos(), {});
+  try {
+    const filas = await sbFetch("/rest/v1/datos_categoria?user_id=eq." + usuario.id + "&select=categoria,historial,errores");
+    for (const f of filas) mapaDatos[f.categoria] = { historial: f.historial || [], errores: f.errores || {} };
+    guardarCacheLocal();
+    if (leer("janstest_pendiente_" + usuario.id, false)) sincronizarTodo();
+  } catch (e) { /* sin conexión: se usa la caché local */ }
 }
 function aleatorioSeguro(n) {
   const a = new Uint8Array(n); crypto.getRandomValues(a);
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-async function hashContrasena(sal, contrasena) {
-  const texto = sal + ":" + contrasena;
-  if (crypto.subtle && crypto.subtle.digest) {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
-    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-  }
-  // Respaldo solo si el navegador no ofrece SHA-256 (contexto no seguro).
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (let i = 0; i < texto.length; i++) {
-    const c = texto.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  return "fb" + (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
 }
 function barajar(arr, rng) {
   const a = arr.slice(); const r = rng || Math.random;
@@ -97,10 +149,9 @@ function fechaCorta(iso) {
   return d.toLocaleDateString("es-ES") + " " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 }
 function avisoLocal() {
-  return `<div class="aviso">⚠️ <strong>Cuentas locales en este dispositivo, sin servidor:</strong>
-    tu cuenta, tu historial y tu banco de errores se guardan solo en este navegador.
-    No se sincronizan con otros móviles ni con la app Android, y si borras los datos del
-    navegador se pierden. Haz copia desde «Mi cuenta» si quieres guardarlos.</div>`;
+  return `<div class="aviso">☁️ <strong>Cuenta en la nube:</strong> tu historial y tu
+    banco de errores se guardan en tu cuenta y se sincronizan entre el móvil, el iPhone
+    y la app Android. Sin conexión puedes seguir estudiando: se sincroniza al volver la red.</div>`;
 }
 function botonApk() {
   if (!esAndroid) return "";
@@ -108,7 +159,7 @@ function botonApk() {
     con las seis categorías dentro.
     <a class="btn naranja bloque" href="${APK_URL}">⬇️ Descargar la app Android (APK)</a>
     <p class="note">Descarga el archivo .apk, ábrelo y acepta instalar. Si ya la tienes,
-    se actualiza encima sin perder tus datos. La cuenta de la app es independiente de esta web.</p></div>`;
+    se actualiza encima sin perder tus datos. La misma cuenta de esta web sirve en la app: tu historial se sincroniza.</p></div>`;
 }
 function guiaSafari() {
   return `<div class="card"><h3>🍎 En iPhone / iPad (Safari)</h3>
@@ -123,7 +174,7 @@ function guiaSafari() {
 function pintarBarraUsuario() {
   if (!usuario) { userBar.style.display = "none"; userBar.innerHTML = ""; return; }
   userBar.style.display = "flex";
-  userBar.innerHTML = `<span>👤 ${esc(usuario.nombre)}${usuario.admin ? " (admin local)" : ""}</span>
+  userBar.innerHTML = `<span>👤 ${esc(usuario.nombre)}${usuario.admin ? " (administrador)" : ""}</span>
     <button id="btnCategorias">Categorías</button>
     <button id="btnCuenta">Mi cuenta</button>
     ${usuario.admin ? '<button id="btnAdmin">Administración</button>' : ""}
@@ -134,45 +185,32 @@ function pintarBarraUsuario() {
   const ba = document.getElementById("btnAdmin");
   if (ba) ba.onclick = vistaAdmin;
 }
-function cerrarSesion() {
-  localStorage.removeItem(K_SESSION);
-  usuario = null; categoria = null; datos = null; quiz = null;
+async function cerrarSesion() {
+  try { await sbFetch("/auth/v1/logout", { method: "POST" }); } catch (e) {}
+  sesion = null; localStorage.removeItem("janstest_sb_session");
+  usuario = null; categoria = null; datos = null; quiz = null; mapaDatos = {};
   pararTemporizador(); pintarBarraUsuario(); vistaAcceso();
 }
-function sesionValida() {
-  const s = leer(K_SESSION, null);
-  if (!s || !s.userId || Date.now() > s.expira) return null;
-  const u = usuarios().find((x) => x.id === s.userId);
-  if (!u || !u.activo) return null;
-  return u;
-}
-function abrirSesion(u) {
-  guardar(K_SESSION, { userId: u.id, token: aleatorioSeguro(16), expira: Date.now() + SESION_MS });
-  usuario = u; pintarBarraUsuario();
-}
-
-/* ---------- Acceso: login / registro local ---------- */
+/* ---------- Acceso: login / registro en Supabase ---------- */
 function vistaAcceso(mensaje) {
   pararTemporizador(); quiz = null;
-  const hayUsuarios = usuarios().length > 0;
   app.innerHTML = `
     ${avisoLocal()}
     ${botonApk()}
     <div class="card">
-      <h2 style="margin-top:0">${hayUsuarios ? "Entrar en JANSTEST" : "Crea tu cuenta gratuita"}</h2>
-      <p class="note">Una sola cuenta para las seis categorías. Historial, banco de errores
-      y estadísticas van separados por categoría. La sesión se mantiene 30 días en este dispositivo.
-      ${hayUsuarios ? "" : "El primer registro de este dispositivo será el administrador local."}</p>
+      <h2 style="margin-top:0">Entrar en JANSTEST</h2>
+      <p class="note">Una sola cuenta para las seis categorías, con historial y banco de
+      errores sincronizados entre dispositivos. La sesión se mantiene abierta en este dispositivo.</p>
       <div class="chips">
-        <button class="chip ${hayUsuarios ? "sel" : ""}" id="tabEntrar">Ya tengo cuenta</button>
-        <button class="chip ${hayUsuarios ? "" : "sel"}" id="tabRegistro">Registrarme</button>
+        <button class="chip sel" id="tabEntrar">Ya tengo cuenta</button>
+        <button class="chip" id="tabRegistro">Registrarme</button>
       </div>
       <div id="formAcceso"></div>
       ${mensaje ? `<div class="ok">${esc(mensaje)}</div>` : ""}
     </div>
     ${esIOS ? guiaSafari() : ""}
     <div class="card"><h3>Cómo funciona</h3>
-      <p>✅ Cuenta gratuita con historial privado por persona en este dispositivo<br>
+      <p>✅ Cuenta gratuita con historial privado y sincronizado<br>
       ✅ Banco de práctica de 30 preguntas por tema con justificación<br>
       ✅ Exámenes oficiales anteriores con anuladas y reservas<br>
       ✅ Simulacro oficial cronometrado y simulacro diario<br>
@@ -182,26 +220,40 @@ function vistaAcceso(mensaje) {
     document.getElementById("tabEntrar").classList.add("sel");
     document.getElementById("tabRegistro").classList.remove("sel");
     form.innerHTML = `
-      <label for="loginUsuario">Usuario</label>
-      <input id="loginUsuario" autocomplete="username" autocapitalize="none">
+      <label for="loginEmail">Correo electrónico</label>
+      <input id="loginEmail" type="email" autocomplete="email" autocapitalize="none">
       <label for="loginClave">Contraseña</label>
       <input id="loginClave" type="password" autocomplete="current-password">
       <button class="btn bloque" id="btnEntrar">▶️ Entrar</button>
       <div id="accesoError"></div>
-      <p class="note">¿Olvidaste tu contraseña? Como no hay servidor ni correo, solo puede
-      restablecerla el administrador local de este dispositivo desde «Administración».</p>`;
+      <p class="note">¿Olvidaste tu contraseña?
+      <a href="#" id="linkRecuperar">Te enviamos un correo para restablecerla</a>.</p>`;
+    document.getElementById("linkRecuperar").onclick = async (ev) => {
+      ev.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+      const err = document.getElementById("accesoError");
+      if (!email) { err.innerHTML = `<div class="error">Escribe primero tu correo arriba.</div>`; return; }
+      try {
+        await sbFetch("/auth/v1/recover", { method: "POST",
+          body: JSON.stringify({ email, redirect_to: location.href }) });
+        err.innerHTML = `<div class="ok">Si ese correo tiene cuenta, te llegará un enlace para restablecer la contraseña.</div>`;
+      } catch (e) { err.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+    };
     document.getElementById("btnEntrar").onclick = async () => {
-      const nombreUsuario = document.getElementById("loginUsuario").value.trim().toLowerCase();
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
       const clave = document.getElementById("loginClave").value;
       const err = document.getElementById("accesoError");
-      const u = usuarios().find((x) => x.usuario === nombreUsuario);
-      if (!u || (await hashContrasena(u.sal, clave)) !== u.hash) {
-        err.innerHTML = `<div class="error">Usuario o contraseña incorrectos.</div>`; return;
+      err.innerHTML = `<p class="note">Entrando…</p>`;
+      try {
+        const d = await sbFetch("/auth/v1/token?grant_type=password", { method: "POST",
+          body: JSON.stringify({ email, password: clave }) });
+        guardarSesionSb(d);
+        usuario = { id: d.user.id };
+        await cargarPerfilYDatos();
+        pintarBarraUsuario(); vistaCategorias();
+      } catch (e) {
+        err.innerHTML = `<div class="error">${esc(traducirErrorAuth(e.message))}</div>`;
       }
-      if (!u.activo) {
-        err.innerHTML = `<div class="error">Esta cuenta está desactivada por el administrador local.</div>`; return;
-      }
-      abrirSesion(u); vistaCategorias();
     };
   }
   function pintarRegistro() {
@@ -210,8 +262,10 @@ function vistaAcceso(mensaje) {
     form.innerHTML = `
       <label for="regNombre">Tu nombre</label>
       <input id="regNombre" autocomplete="name">
-      <label for="regUsuario">Usuario (para entrar)</label>
+      <label for="regUsuario">Usuario</label>
       <input id="regUsuario" autocomplete="username" autocapitalize="none">
+      <label for="regEmail">Correo electrónico</label>
+      <input id="regEmail" type="email" autocomplete="email" autocapitalize="none">
       <label for="regClave">Contraseña (mínimo 6 caracteres)</label>
       <input id="regClave" type="password" autocomplete="new-password">
       <label for="regClave2">Repite la contraseña</label>
@@ -221,37 +275,53 @@ function vistaAcceso(mensaje) {
     document.getElementById("btnRegistrar").onclick = async () => {
       const nombre = document.getElementById("regNombre").value.trim();
       const nombreUsuario = document.getElementById("regUsuario").value.trim().toLowerCase();
+      const email = document.getElementById("regEmail").value.trim().toLowerCase();
       const clave = document.getElementById("regClave").value;
       const clave2 = document.getElementById("regClave2").value;
       const err = document.getElementById("accesoError");
-      const lista = usuarios();
-      if (!nombre || !nombreUsuario) { err.innerHTML = `<div class="error">Escribe tu nombre y un usuario.</div>`; return; }
+      if (!nombre || !nombreUsuario || !email) { err.innerHTML = `<div class="error">Escribe tu nombre, un usuario y tu correo.</div>`; return; }
       if (clave.length < 6) { err.innerHTML = `<div class="error">La contraseña debe tener al menos 6 caracteres.</div>`; return; }
       if (clave !== clave2) { err.innerHTML = `<div class="error">Las contraseñas no coinciden.</div>`; return; }
-      if (lista.some((x) => x.usuario === nombreUsuario)) {
-        err.innerHTML = `<div class="error">Ese usuario ya existe en este dispositivo. Elige otro o entra con él.</div>`; return;
+      err.innerHTML = `<p class="note">Creando tu cuenta…</p>`;
+      try {
+        const libre = await sbFetch("/rest/v1/rpc/usuario_disponible", { method: "POST",
+          body: JSON.stringify({ u: nombreUsuario }) });
+        if (!libre) { err.innerHTML = `<div class="error">Ese usuario ya existe. Elige otro.</div>`; return; }
+        const d = await sbFetch("/auth/v1/signup", { method: "POST",
+          body: JSON.stringify({ email, password: clave,
+            data: { nombre, username: nombreUsuario } }) });
+        if (d.access_token) {
+          guardarSesionSb(d);
+          usuario = { id: d.user.id };
+          await cargarPerfilYDatos();
+          pintarBarraUsuario();
+          vistaCategorias();
+          alert("Registro completado ✅");
+        } else {
+          vistaAcceso("Registro completado ✅ Confirma tu cuenta desde el correo que te hemos enviado y después entra.");
+        }
+      } catch (e) {
+        err.innerHTML = `<div class="error">${esc(traducirErrorAuth(e.message))}</div>`;
       }
-      const sal = aleatorioSeguro(16);
-      const nuevo = {
-        id: "u" + Date.now().toString(36) + aleatorioSeguro(4),
-        nombre, usuario: nombreUsuario, sal,
-        hash: await hashContrasena(sal, clave),
-        admin: lista.length === 0, activo: true, creado: new Date().toISOString(),
-      };
-      lista.push(nuevo); guardarUsuarios(lista);
-      abrirSesion(nuevo); vistaCategorias();
     };
   }
   document.getElementById("tabEntrar").onclick = pintarEntrar;
   document.getElementById("tabRegistro").onclick = pintarRegistro;
-  if (hayUsuarios) pintarEntrar(); else pintarRegistro();
+  pintarEntrar();
   window.scrollTo(0, 0);
 }
-
+function traducirErrorAuth(msg) {
+  const m = String(msg || "");
+  if (/Invalid login credentials/i.test(m)) return "Correo o contraseña incorrectos.";
+  if (/Email not confirmed/i.test(m)) return "Confirma tu cuenta desde el correo que te enviamos y vuelve a entrar.";
+  if (/already registered|already exists/i.test(m)) return "Ese correo ya tiene cuenta. Entra con él o recupera la contraseña.";
+  if (/profiles|schema cache|does not exist/i.test(m)) return "La base de datos aún no está creada. El administrador debe ejecutar el SQL de Supabase (supabase.sql).";
+  return m;
+}
 /* ---------- Selector de categoría ---------- */
 function vistaCategorias() {
   pararTemporizador(); quiz = null; categoria = null; datos = null;
-  const todo = datosUsuario()[usuario.id] || {};
+  const todo = mapaDatos || {};
   app.innerHTML = `
     ${botonApk()}
     <h2>Elige tu categoría</h2>
@@ -807,30 +877,41 @@ function vistaHistorial() {
   window.scrollTo(0, 0);
 }
 
-/* ---------- Mi cuenta: copia de seguridad local ---------- */
+/* ---------- Mi cuenta ---------- */
+function datosLocalesAntiguos() {
+  // Cuentas/historial de la versión local anterior guardados en este dispositivo.
+  const lista = leer(K_USERS, []); const todo = leer(K_DATA, {});
+  return lista.map((u) => ({ id: u.id, nombre: u.nombre, usuario: u.usuario,
+    datos: todo[u.id] || {} })).filter((u) =>
+    Object.values(u.datos).some((c) => (c.historial || []).length || Object.keys(c.errores || {}).length));
+}
 function vistaCuenta() {
+  const locales = datosLocalesAntiguos();
   app.innerHTML = `
     <button class="btn gris" onclick="vistaCategorias()">← Categorías</button>
     <h2>👤 Mi cuenta</h2>
     ${avisoLocal()}
     <div class="card">
-      <p style="margin-top:0"><strong>${esc(usuario.nombre)}</strong> (@${esc(usuario.usuario)})${usuario.admin ? " · administrador local de este dispositivo" : ""}<br>
-      <span class="note">Cuenta creada el ${fechaCorta(usuario.creado)} · sesión de 30 días en este dispositivo.</span></p>
+      <p style="margin-top:0"><strong>${esc(usuario.nombre)}</strong> (@${esc(usuario.usuario)})${usuario.admin ? " · administrador" : ""}<br>
+      <span class="note">${esc(usuario.email || "")} · cuenta creada el ${fechaCorta(usuario.creado)} ·
+      historial sincronizado entre dispositivos.</span></p>
       <label for="nuevaClave">Cambiar mi contraseña</label>
       <input id="nuevaClave" type="password" autocomplete="new-password" placeholder="Nueva contraseña (mínimo 6)">
       <button class="btn bloque" id="btnCambiarClave">Cambiar contraseña</button>
       <div id="cuentaMsg"></div>
     </div>
+    ${locales.length ? `<div class="card"><h3>⬆️ Importar historial local de este dispositivo</h3>
+      <p class="note">En este dispositivo hay historial de la versión anterior sin nube.
+      Puedes subirlo a tu cuenta (se fusiona con lo que ya tengas, sin duplicar tests).</p>
+      <label for="localSel">Historial local de</label>
+      <select id="localSel">${locales.map((u) =>
+        `<option value="${esc(u.id)}">${esc(u.nombre)} (@${esc(u.usuario)})</option>`).join("")}</select>
+      <button class="btn verde bloque" id="btnImportarLocal">Subir a mi cuenta</button>
+      <div id="importarMsg"></div></div>` : ""}
     <div class="card"><h3>Copia de seguridad</h3>
-      <p class="note">Descarga un archivo con las cuentas e historiales guardados en este
-      dispositivo, o restaura una copia anterior. Guárdala en un sitio seguro: contiene
-      los datos de todas las cuentas locales.</p>
-      <div class="fila">
-        <button class="btn verde" id="btnExportar">⬇️ Descargar copia</button>
-        <label class="btn gris" style="margin:0;text-align:center" for="importarArchivo">⬆️ Restaurar copia</label>
-        <input id="importarArchivo" type="file" accept="application/json" class="oculto">
-      </div>
-      <div id="copiaMsg"></div>
+      <p class="note">Descarga un archivo con tu historial y banco de errores de todas
+      las categorías, por si quieres guardarlo aparte.</p>
+      <button class="btn verde bloque" id="btnExportar">⬇️ Descargar mi copia</button>
     </div>
     ${botonApk()}
     ${guiaSafari()}`;
@@ -838,61 +919,74 @@ function vistaCuenta() {
     const clave = document.getElementById("nuevaClave").value;
     const msg = document.getElementById("cuentaMsg");
     if (clave.length < 6) { msg.innerHTML = `<div class="error">Mínimo 6 caracteres.</div>`; return; }
-    const lista = usuarios(); const u = lista.find((x) => x.id === usuario.id);
-    u.sal = aleatorioSeguro(16); u.hash = await hashContrasena(u.sal, clave);
-    guardarUsuarios(lista); usuario = u;
-    msg.innerHTML = `<div class="ok">Contraseña cambiada.</div>`;
+    try {
+      await sbFetch("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: clave }) });
+      msg.innerHTML = `<div class="ok">Contraseña cambiada.</div>`;
+    } catch (e) { msg.innerHTML = `<div class="error">${esc(traducirErrorAuth(e.message))}</div>`; }
+  };
+  const bi = document.getElementById("btnImportarLocal");
+  if (bi) bi.onclick = async () => {
+    const elegido = locales.find((u) => u.id === document.getElementById("localSel").value);
+    const msg = document.getElementById("importarMsg");
+    msg.innerHTML = `<p class="note">Subiendo…</p>`;
+    try {
+      for (const c of CATEGORIAS) {
+        const viejo = elegido.datos[c.id]; if (!viejo) continue;
+        const dc = datosCategoria(c.id);
+        const claves = new Set((dc.historial || []).map((t) => t.fecha + "|" + t.titulo));
+        for (const t of viejo.historial || [])
+          if (!claves.has(t.fecha + "|" + t.titulo)) dc.historial.push(t);
+        dc.historial.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+        for (const [uid, e] of Object.entries(viejo.errores || {})) {
+          const prev = dc.errores[uid];
+          if (!prev || (e.fallos || 0) > (prev.fallos || 0)) dc.errores[uid] = e;
+        }
+        mapaDatos[c.id] = dc;
+      }
+      guardarCacheLocal();
+      await sincronizarTodo();
+      msg.innerHTML = `<div class="ok">Historial local subido a tu cuenta y sincronizado ✅</div>`;
+    } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
   };
   document.getElementById("btnExportar").onclick = () => {
     const copia = { app: "JANSTEST-Web", fecha: new Date().toISOString(),
-      usuarios: usuarios(), datos: leer(K_DATA, {}) };
+      usuario: usuario.usuario, datos: mapaDatos };
     const blob = new Blob([JSON.stringify(copia)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "janstest-copia-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.download = "janstest-mi-copia-" + new Date().toISOString().slice(0, 10) + ".json";
     a.click(); URL.revokeObjectURL(a.href);
-  };
-  document.getElementById("importarArchivo").onchange = (ev) => {
-    const archivo = ev.target.files[0]; if (!archivo) return;
-    const lector = new FileReader();
-    lector.onload = () => {
-      try {
-        const copia = JSON.parse(lector.result);
-        if (!copia || !Array.isArray(copia.usuarios) || typeof copia.datos !== "object") throw new Error("formato");
-        if (!confirm("Restaurar la copia sustituirá las cuentas e historiales de este dispositivo. ¿Continuar?")) return;
-        guardarUsuarios(copia.usuarios); guardar(K_DATA, copia.datos);
-        cerrarSesion();
-        vistaAcceso("Copia restaurada. Entra con tu usuario de la copia.");
-      } catch (e) {
-        document.getElementById("copiaMsg").innerHTML =
-          `<div class="error">Ese archivo no es una copia válida de JANSTEST.</div>`;
-      }
-    };
-    lector.readAsText(archivo);
   };
   window.scrollTo(0, 0);
 }
 
-/* ---------- Administración local ---------- */
-function vistaAdmin() {
+/* ---------- Administración (solo administrador) ---------- */
+async function vistaAdmin() {
   if (!usuario || !usuario.admin) { vistaCategorias(); return; }
-  const lista = usuarios();
-  const todo = leer(K_DATA, {});
+  app.innerHTML = `<div class="cargando">Cargando usuarios…</div>`;
+  let lista = [], conteos = {};
+  try {
+    lista = await sbFetch("/rest/v1/profiles?select=*&order=creado.asc");
+    const filas = await sbFetch("/rest/v1/datos_categoria?select=user_id,historial");
+    for (const f of filas) conteos[f.user_id] = (conteos[f.user_id] || 0) + (f.historial || []).length;
+  } catch (e) {
+    app.innerHTML = `<div class="card"><div class="error">${esc(traducirErrorAuth(e.message))}</div>
+      <button class="btn bloque" onclick="vistaCategorias()">← Categorías</button></div>`;
+    return;
+  }
   app.innerHTML = `
     <button class="btn gris" onclick="vistaCategorias()">← Categorías</button>
-    <h2>🛠️ Administración local</h2>
-    ${avisoLocal()}
-    <p class="note">Usuarios registrados <strong>en este dispositivo</strong>. Desactivar impide
-    entrar; eliminar borra también su historial y su banco de errores de este dispositivo.</p>
+    <h2>🛠️ Administración de usuarios</h2>
+    <p class="note">${lista.length} cuenta(s) registradas en JANSTEST. Desactivar impide
+    entrar y sincronizar; eliminar borra el perfil, su historial y su banco de errores.
+    El restablecimiento de contraseña llega al correo del usuario.</p>
     <div class="card">
     ${lista.map((u) => {
-      const cats = todo[u.id] || {};
-      const tests = Object.values(cats).reduce((s, c) => s + ((c.historial || []).length), 0);
       const yo = u.id === usuario.id;
       return `<div class="lista-item"><div>
-        <strong>${esc(u.nombre)}</strong> (@${esc(u.usuario)})${u.admin ? " · admin" : ""}${yo ? " · tú" : ""}
+        <strong>${esc(u.nombre || u.username)}</strong> (@${esc(u.username)})${u.admin ? " · admin" : ""}${yo ? " · tú" : ""}
         ${u.activo ? "" : ' · <span style="color:#c62828;font-weight:800">desactivado</span>'}<br>
-        <span class="note">Creado el ${fechaCorta(u.creado)} · ${tests} test(s) en este dispositivo</span></div>
+        <span class="note">${esc(u.email || "")} · creado el ${fechaCorta(u.creado)} · ${conteos[u.id] || 0} test(s)</span></div>
         <div class="fila" style="flex-wrap:nowrap">
           <button class="btn gris" data-reset="${u.id}">Reset clave</button>
           ${yo ? "" : `<button class="btn ${u.activo ? "naranja" : "verde"}" data-activo="${u.id}">${u.activo ? "Desactivar" : "Activar"}</button>
@@ -904,38 +998,66 @@ function vistaAdmin() {
   const msg = document.getElementById("adminMsg");
   app.querySelectorAll("[data-reset]").forEach((b) => {
     b.onclick = async () => {
-      const lista2 = usuarios(); const u = lista2.find((x) => x.id === b.dataset.reset);
-      const temporal = aleatorioSeguro(4);
-      u.sal = aleatorioSeguro(16); u.hash = await hashContrasena(u.sal, temporal);
-      guardarUsuarios(lista2);
-      msg.innerHTML = `<div class="ok">Contraseña temporal de <strong>${esc(u.nombre)}</strong> (@${esc(u.usuario)}):
-        <strong style="font-size:20px">${temporal}</strong><br>
-        Dísela en persona y que la cambie desde «Mi cuenta» al entrar.</div>`;
-      window.scrollTo(0, document.body.scrollHeight);
+      const u = lista.find((x) => x.id === b.dataset.reset);
+      try {
+        await sbFetch("/auth/v1/recover", { method: "POST",
+          body: JSON.stringify({ email: u.email, redirect_to: location.href }) });
+        msg.innerHTML = `<div class="ok">Correo de restablecimiento enviado a <strong>${esc(u.email)}</strong>.</div>`;
+      } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
     };
   });
   app.querySelectorAll("[data-activo]").forEach((b) => {
-    b.onclick = () => {
-      const lista2 = usuarios(); const u = lista2.find((x) => x.id === b.dataset.activo);
-      u.activo = !u.activo; guardarUsuarios(lista2); vistaAdmin();
+    b.onclick = async () => {
+      const u = lista.find((x) => x.id === b.dataset.activo);
+      try {
+        await sbFetch("/rest/v1/profiles?id=eq." + u.id, { method: "PATCH",
+          body: JSON.stringify({ activo: !u.activo }) });
+        vistaAdmin();
+      } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
     };
   });
   app.querySelectorAll("[data-borrar]").forEach((b) => {
-    b.onclick = () => {
-      const lista2 = usuarios(); const u = lista2.find((x) => x.id === b.dataset.borrar);
-      if (!confirm("¿Eliminar a " + u.nombre + " (@" + u.usuario + ") y todo su historial de este dispositivo? No se puede deshacer.")) return;
-      guardarUsuarios(lista2.filter((x) => x.id !== u.id));
-      const todo2 = leer(K_DATA, {}); delete todo2[u.id]; guardar(K_DATA, todo2);
-      vistaAdmin();
+    b.onclick = async () => {
+      const u = lista.find((x) => x.id === b.dataset.borrar);
+      if (!confirm("¿Eliminar a " + (u.nombre || u.username) + " (@" + u.username + ") y todo su historial? No se puede deshacer.")) return;
+      try {
+        await sbFetch("/rest/v1/profiles?id=eq." + u.id, { method: "DELETE" });
+        vistaAdmin();
+      } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
     };
   });
   window.scrollTo(0, 0);
 }
 
 /* ---------- Arranque ---------- */
-usuario = sesionValida();
-pintarBarraUsuario();
-if (usuario) vistaCategorias(); else vistaAcceso();
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(function () {});
-}
+(async function arrancar() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+  // Enlace de recuperación/confirmación: Supabase vuelve con tokens en el hash.
+  if (location.hash.includes("access_token=")) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    guardarSesionSb({ access_token: params.get("access_token"),
+      refresh_token: params.get("refresh_token"),
+      expires_in: parseInt(params.get("expires_in") || "3600", 10) });
+    history.replaceState(null, "", location.pathname);
+    if (params.get("type") === "recovery") {
+      const nueva = prompt("Escribe tu nueva contraseña (mínimo 6 caracteres):");
+      if (nueva && nueva.length >= 6) {
+        try { await sbFetch("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: nueva }) });
+          alert("Contraseña cambiada ✅"); } catch (e) { alert(traducirErrorAuth(e.message)); }
+      }
+    }
+  }
+  if (sesion && sesion.access_token) {
+    try {
+      if (Date.now() > sesion.expira - 60000) await refrescarSesion();
+      const yo = await sbFetch("/auth/v1/user");
+      usuario = { id: yo.id };
+      await cargarPerfilYDatos();
+      pintarBarraUsuario(); vistaCategorias();
+      return;
+    } catch (e) {
+      sesion = null; localStorage.removeItem("janstest_sb_session"); usuario = null;
+    }
+  }
+  pintarBarraUsuario(); vistaAcceso();
+})();
