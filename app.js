@@ -37,7 +37,7 @@ const apkMatch = /JANSTEST-Android\/([\d.]+)/.exec(navigator.userAgent || "");
 const esApk = !!apkMatch || /;\s*wv\)/i.test(navigator.userAgent || "") ||
   (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 const versionApk = apkMatch ? apkMatch[1] : "";
-const VERSION_WEB = "12";
+const VERSION_WEB = "13";
 const VERSION_LEGAL = "1.1";
 const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (/Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
@@ -378,7 +378,7 @@ function vistaAcceso(mensaje, esError) {
     ${esIOS ? guiaSafari() : ""}
     <div class="card"><h3>Cómo funciona</h3>
       <p>✅ Cuenta gratuita con historial privado y sincronizado<br>
-      ✅ Banco de práctica de 30 preguntas por tema con justificación<br>
+      ✅ Banco de práctica de 40 preguntas por tema con justificación<br>
       ✅ Exámenes oficiales anteriores con anuladas y reservas<br>
       ✅ Simulacro oficial cronometrado y simulacro diario<br>
       ✅ Banco de errores y preguntas más repetidas con refuerzo</p></div>`;
@@ -643,7 +643,7 @@ function vistaInicio() {
 
     <div class="card"><h3>✏️ Practicar</h3>
       <p class="note" style="margin-top:0">Test aleatorio con corrección y justificación al momento.
-      Banco de práctica de 30 preguntas por tema (estilo convocatoria, no oficiales),
+      Banco de práctica de 40 preguntas por tema (estilo convocatoria, no oficiales),
       preguntas oficiales vigentes o refuerzo de las más repetidas.</p>
       <div class="chips" id="fuenteChips">
         <button class="chip sel" data-fuente="banco">Banco por temas</button>
@@ -1242,8 +1242,8 @@ async function vistaAdmin() {
   if ("serviceWorker" in navigator) {
     let recargando = false;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (recargando || sessionStorage.getItem("janstest_sw_reload_v12")) return;
-      recargando = true; sessionStorage.setItem("janstest_sw_reload_v12", "1");
+      if (recargando || sessionStorage.getItem("janstest_sw_reload_v13")) return;
+      recargando = true; sessionStorage.setItem("janstest_sw_reload_v13", "1");
       location.reload();
     });
     navigator.serviceWorker.register("sw.js?v=12", { updateViaCache: "none" })
