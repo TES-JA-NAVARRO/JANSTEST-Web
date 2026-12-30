@@ -37,7 +37,7 @@ const apkMatch = /JANSTEST-Android\/([\d.]+)/.exec(navigator.userAgent || "");
 const esApk = !!apkMatch || /;\s*wv\)/i.test(navigator.userAgent || "") ||
   (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 const versionApk = apkMatch ? apkMatch[1] : "";
-const VERSION_WEB = "9";
+const VERSION_WEB = "10";
 const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (/Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
 
@@ -229,10 +229,12 @@ function avisoLocal() {
     banco de errores se guardan en tu cuenta y se sincronizan entre el móvil, el iPhone
     y la app Android. Sin conexión puedes seguir estudiando: se sincroniza al volver la red.</div>`;
 }
-function botonApk() {
+function botonApk(enCuenta) {
   if (esApk) {
-    // Ya está dentro de la app instalada: nada de descargar la APK otra vez,
-    // solo buscar actualizaciones (también se comprueban solas al abrir).
+    // Ya está dentro de la app instalada: nada de descargar la APK otra vez.
+    // La tarjeta de Actualizaciones vive solo en «Mi cuenta», no en la principal
+    // (la comprobación automática al abrir sigue saltando si hay versión nueva).
+    if (!enCuenta) return "";
     return `<div class="card"><h3>🔄 Actualizaciones</h3>
       <p class="note" style="margin:4px 0">${versionApk ? `Versión instalada: <strong>v${esc(versionApk)}</strong>.` : "Ya estás dentro de la app instalada."}
       Cada vez que abres la app se comprueba si hay una versión nueva y, si la hay,
@@ -1065,7 +1067,7 @@ function vistaCuenta() {
       las categorías, por si quieres guardarlo aparte.</p>
       <button class="btn verde bloque" id="btnExportar">⬇️ Descargar mi copia</button>
     </div>
-    ${botonApk()}
+    ${botonApk(true)}
     ${esApk ? "" : guiaSafari()}`;
   document.getElementById("btnCambiarClave").onclick = async () => {
     const clave = document.getElementById("nuevaClave").value;
@@ -1191,11 +1193,11 @@ async function vistaAdmin() {
   if ("serviceWorker" in navigator) {
     let recargando = false;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (recargando || sessionStorage.getItem("janstest_sw_reload_v9")) return;
-      recargando = true; sessionStorage.setItem("janstest_sw_reload_v9", "1");
+      if (recargando || sessionStorage.getItem("janstest_sw_reload_v10")) return;
+      recargando = true; sessionStorage.setItem("janstest_sw_reload_v10", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=9", { updateViaCache: "none" })
+    navigator.serviceWorker.register("sw.js?v=10", { updateViaCache: "none" })
       .then(function (reg) { return reg.update(); }).catch(function () {});
   }
   // Dentro de la APK: comprobación automática de actualización al abrir;
