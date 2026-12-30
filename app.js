@@ -11,6 +11,7 @@ const CATEGORIAS = [
   { id: "tcae", nombre: "TCAE", emoji: "💙", temas: 29 },
 ];
 const APK_URL = "https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest/download/JANSTEST-Oposiciones-SAS.apk";
+const JANSTEST_WEB_URL = "https://tes-ja-navarro.github.io/JANSTEST-Web/";
 const SUPABASE_URL = "https://uzkjrswxjrjfoverzrdw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_mCy2i4-HZy4G5jjQ4hB_dw_k1UtPQZn";
 const K_USERS = "janstest_users_v1";
@@ -96,6 +97,72 @@ function guardarSesionSb(datos) {
   sesion = { access_token: datos.access_token, refresh_token: datos.refresh_token,
     expira: Date.now() + (datos.expires_in || 3600) * 1000 };
   guardar("janstest_sb_session", sesion);
+}
+/* Recuperación automática: equivalente a supabase.auth.resetPasswordForEmail(email,
+   { redirectTo: JANSTEST_WEB_URL }). En la API REST el redirect_to va como
+   parámetro de la URL de /auth/v1/recover, no en el cuerpo. La URL debe estar
+   permitida en Supabase > Authentication > URL Configuration (Site URL /
+   Redirect URLs); si no lo está, Supabase usa la Site URL del proyecto. */
+async function enviarCorreoRecuperacion(email) {
+  await sbFetch("/auth/v1/recover?redirect_to=" + encodeURIComponent(JANSTEST_WEB_URL),
+    { method: "POST", body: JSON.stringify({ email }) });
+}
+function correoValido(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+}
+/* Pantalla al volver desde el enlace del correo (type=recovery en el hash).
+   La sesión temporal ya está guardada; solo falta la nueva contraseña. */
+function vistaNuevaContrasena() {
+  pararTemporizador(); quiz = null;
+  pintarBarraUsuario();
+  app.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">🔐 Elige tu nueva contraseña</h2>
+      <p class="note">Has llegado desde el enlace de recuperación de tu correo.
+      Escribe la nueva contraseña dos veces y pulsa guardar. Después entrarás
+      directamente en JANSTEST con tu misma cuenta e historial.</p>
+      <label for="recClave">Nueva contraseña (mínimo 6 caracteres)</label>
+      <input id="recClave" type="password" autocomplete="new-password">
+      <label for="recClave2">Repite la nueva contraseña</label>
+      <input id="recClave2" type="password" autocomplete="new-password">
+      <button class="btn naranja bloque" id="btnGuardarClave">Guardar mi nueva contraseña</button>
+      <div id="recError"></div>
+      <p class="note">Si no pediste este cambio, cierra esta página sin guardar:
+      tu contraseña seguirá siendo la de antes.</p>
+    </div>`;
+  const guardar = async () => {
+    const clave = document.getElementById("recClave").value;
+    const clave2 = document.getElementById("recClave2").value;
+    const err = document.getElementById("recError");
+    const btn = document.getElementById("btnGuardarClave");
+    if (clave.length < 6) { err.innerHTML = `<div class="error">La contraseña debe tener al menos 6 caracteres.</div>`; return; }
+    if (clave !== clave2) { err.innerHTML = `<div class="error">Las dos contraseñas no coinciden. Escríbelas igual.</div>`; return; }
+    btn.disabled = true;
+    err.innerHTML = `<p class="note">Guardando tu nueva contraseña…</p>`;
+    try {
+      await sbFetch("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: clave }) });
+      const yo = await sbFetch("/auth/v1/user");
+      usuario = { id: yo.id };
+      await cargarPerfilYDatos();
+      pintarBarraUsuario();
+      vistaCategorias();
+      alert("Contraseña cambiada ✅ Ya estás dentro con tu cuenta de siempre.");
+    } catch (e) {
+      btn.disabled = false;
+      err.innerHTML = `<div class="error">${esc(traducirErrorAuth(e.message))}
+        Si el enlace ha caducado, vuelve a pedir otro desde «¿Olvidaste tu contraseña?».</div>
+        <button class="btn bloque" id="btnVolverAcceso">Volver a entrar / pedir otro enlace</button>`;
+      document.getElementById("btnVolverAcceso").onclick = () => {
+        sesion = null; localStorage.removeItem("janstest_sb_session"); usuario = null;
+        pintarBarraUsuario(); vistaAcceso();
+      };
+    }
+  };
+  document.getElementById("btnGuardarClave").onclick = guardar;
+  document.getElementById("recClave2").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") guardar();
+  });
+  window.scrollTo(0, 0);
 }
 async function refrescarSesion() {
   try {
@@ -192,7 +259,7 @@ async function cerrarSesion() {
   pararTemporizador(); pintarBarraUsuario(); vistaAcceso();
 }
 /* ---------- Acceso: login / registro en Supabase ---------- */
-function vistaAcceso(mensaje) {
+function vistaAcceso(mensaje, esError) {
   pararTemporizador(); quiz = null;
   app.innerHTML = `
     ${avisoLocal()}
@@ -206,7 +273,7 @@ function vistaAcceso(mensaje) {
         <button class="chip" id="tabRegistro">Registrarme</button>
       </div>
       <div id="formAcceso"></div>
-      ${mensaje ? `<div class="ok">${esc(mensaje)}</div>` : ""}
+      ${mensaje ? `<div class="${esError ? "error" : "ok"}">${esc(mensaje)}</div>` : ""}
     </div>
     ${esIOS ? guiaSafari() : ""}
     <div class="card"><h3>Cómo funciona</h3>
@@ -232,12 +299,21 @@ function vistaAcceso(mensaje) {
       ev.preventDefault();
       const email = document.getElementById("loginEmail").value.trim().toLowerCase();
       const err = document.getElementById("accesoError");
-      if (!email) { err.innerHTML = `<div class="error">Escribe primero tu correo arriba.</div>`; return; }
+      const enlace = document.getElementById("linkRecuperar");
+      if (!email) { err.innerHTML = `<div class="error">Escribe primero tu correo arriba y luego pulsa el enlace.</div>`; return; }
+      if (!correoValido(email)) { err.innerHTML = `<div class="error">Ese correo no parece válido. Revísalo y vuelve a intentarlo.</div>`; return; }
+      enlace.style.pointerEvents = "none";
+      err.innerHTML = `<p class="note">Enviando el correo de recuperación…</p>`;
       try {
-        await sbFetch("/auth/v1/recover", { method: "POST",
-          body: JSON.stringify({ email, redirect_to: location.href }) });
-        err.innerHTML = `<div class="ok">Si ese correo tiene cuenta, te llegará un enlace para restablecer la contraseña.</div>`;
-      } catch (e) { err.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+        await enviarCorreoRecuperacion(email);
+        err.innerHTML = `<div class="ok">📧 Si <strong>${esc(email)}</strong> tiene cuenta en JANSTEST,
+          te llegará un correo con un enlace para elegir una contraseña nueva.
+          Ábrelo y sigue los pasos. Si no lo ves, mira en correo no deseado / spam.</div>`;
+      } catch (e) {
+        err.innerHTML = `<div class="error">${esc(traducirErrorAuth(e.message))}</div>`;
+      } finally {
+        enlace.style.pointerEvents = "";
+      }
     };
     document.getElementById("btnEntrar").onclick = async () => {
       const email = document.getElementById("loginEmail").value.trim().toLowerCase();
@@ -266,6 +342,11 @@ function vistaAcceso(mensaje) {
       <input id="regUsuario" autocomplete="username" autocapitalize="none">
       <label for="regEmail">Correo electrónico</label>
       <input id="regEmail" type="email" autocomplete="email" autocapitalize="none">
+      <label for="regEmail2">Repite tu correo electrónico</label>
+      <input id="regEmail2" type="email" autocomplete="email" autocapitalize="none"
+        placeholder="Escríbelo otra vez para confirmar que está bien">
+      <p class="note">Escríbelo dos veces: es el correo con el que entrarás y
+      al que te llegará el enlace si un día olvidas tu contraseña.</p>
       <label for="regClave">Contraseña (mínimo 6 caracteres)</label>
       <input id="regClave" type="password" autocomplete="new-password">
       <label for="regClave2">Repite la contraseña</label>
@@ -276,10 +357,13 @@ function vistaAcceso(mensaje) {
       const nombre = document.getElementById("regNombre").value.trim();
       const nombreUsuario = document.getElementById("regUsuario").value.trim().toLowerCase();
       const email = document.getElementById("regEmail").value.trim().toLowerCase();
+      const email2 = document.getElementById("regEmail2").value.trim().toLowerCase();
       const clave = document.getElementById("regClave").value;
       const clave2 = document.getElementById("regClave2").value;
       const err = document.getElementById("accesoError");
-      if (!nombre || !nombreUsuario || !email) { err.innerHTML = `<div class="error">Escribe tu nombre, un usuario y tu correo.</div>`; return; }
+      if (!nombre || !nombreUsuario || !email || !email2) { err.innerHTML = `<div class="error">Escribe tu nombre, un usuario y tu correo dos veces.</div>`; return; }
+      if (!correoValido(email)) { err.innerHTML = `<div class="error">Ese correo no parece válido. Revísalo.</div>`; return; }
+      if (email !== email2) { err.innerHTML = `<div class="error">Los dos correos no coinciden. Escríbelos igual para confirmar que tu correo está bien.</div>`; return; }
       if (clave.length < 6) { err.innerHTML = `<div class="error">La contraseña debe tener al menos 6 caracteres.</div>`; return; }
       if (clave !== clave2) { err.innerHTML = `<div class="error">Las contraseñas no coinciden.</div>`; return; }
       err.innerHTML = `<p class="note">Creando tu cuenta…</p>`;
@@ -316,6 +400,11 @@ function traducirErrorAuth(msg) {
   if (/Email not confirmed/i.test(m)) return "Confirma tu cuenta desde el correo que te enviamos y vuelve a entrar.";
   if (/already registered|already exists/i.test(m)) return "Ese correo ya tiene cuenta. Entra con él o recupera la contraseña.";
   if (/profiles|schema cache|does not exist/i.test(m)) return "La base de datos aún no está creada. El administrador debe ejecutar el SQL de Supabase (supabase.sql).";
+  if (/rate limit|too many|over_email_send_rate_limit/i.test(m)) return "Se han pedido demasiados correos en poco tiempo. Espera unos minutos y vuelve a intentarlo.";
+  if (/same.*password|different from the old/i.test(m)) return "La nueva contraseña debe ser distinta de la anterior.";
+  if (/weak|at least 6|password.*short/i.test(m)) return "Esa contraseña es demasiado corta o débil. Usa al menos 6 caracteres.";
+  if (/expired|invalid.*token|otp_expired|access_denied/i.test(m)) return "Ese enlace de recuperación ha caducado o ya se ha usado.";
+  if (/invalid.*email|email.*invalid|unable to validate email/i.test(m)) return "Ese correo no parece válido. Revísalo.";
   return m;
 }
 /* ---------- Selector de categoría ---------- */
@@ -1000,8 +1089,7 @@ async function vistaAdmin() {
     b.onclick = async () => {
       const u = lista.find((x) => x.id === b.dataset.reset);
       try {
-        await sbFetch("/auth/v1/recover", { method: "POST",
-          body: JSON.stringify({ email: u.email, redirect_to: location.href }) });
+        await enviarCorreoRecuperacion(u.email);
         msg.innerHTML = `<div class="ok">Correo de restablecimiento enviado a <strong>${esc(u.email)}</strong>.</div>`;
       } catch (e) { msg.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
     };
@@ -1032,19 +1120,25 @@ async function vistaAdmin() {
 /* ---------- Arranque ---------- */
 (async function arrancar() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
-  // Enlace de recuperación/confirmación: Supabase vuelve con tokens en el hash.
-  if (location.hash.includes("access_token=")) {
+  // Enlace de recuperación/confirmación: Supabase vuelve con tokens en el hash,
+  // o con error=... si el enlace caducó o ya se usó.
+  if (location.hash.includes("access_token=") || location.hash.includes("error=")) {
     const params = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname + location.search);
+    if (params.get("error")) {
+      sesion = null; localStorage.removeItem("janstest_sb_session"); usuario = null;
+      pintarBarraUsuario();
+      vistaAcceso("Ese enlace ha caducado o ya se ha usado. Escribe tu correo y pulsa " +
+        "«Te enviamos un correo para restablecerla» para pedir uno nuevo.", true);
+      return;
+    }
     guardarSesionSb({ access_token: params.get("access_token"),
       refresh_token: params.get("refresh_token"),
       expires_in: parseInt(params.get("expires_in") || "3600", 10) });
-    history.replaceState(null, "", location.pathname);
     if (params.get("type") === "recovery") {
-      const nueva = prompt("Escribe tu nueva contraseña (mínimo 6 caracteres):");
-      if (nueva && nueva.length >= 6) {
-        try { await sbFetch("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: nueva }) });
-          alert("Contraseña cambiada ✅"); } catch (e) { alert(traducirErrorAuth(e.message)); }
-      }
+      usuario = null;
+      vistaNuevaContrasena();
+      return;
     }
   }
   if (sesion && sesion.access_token) {
