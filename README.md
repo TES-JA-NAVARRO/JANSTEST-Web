@@ -16,7 +16,11 @@ errores por categoría sincronizados entre web, iPhone y app Android, con RLS
 (el primer registro). Sin conexión se estudia con la caché local y se sincroniza
 al volver la red. El historial local de la versión anterior se puede importar
 desde «Mi cuenta». Esquema y políticas en `supabase.sql` (ejecutar una vez en el
-SQL Editor del proyecto Supabase).
+SQL Editor del proyecto Supabase). El registro pide el correo dos veces para
+confirmarlo, y la recuperación de contraseña es automática por correo
+(`resetPasswordForEmail` con vuelta a https://tes-ja-navarro.github.io/JANSTEST-Web/,
+URL que debe estar permitida en Supabase > Authentication > URL Configuration):
+al abrir el enlace se muestra la pantalla para elegir la nueva contraseña.
 
 En Android muestra el botón de descarga de la APK oficial:
 https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest
