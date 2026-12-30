@@ -5,7 +5,7 @@ https://tes-ja-navarro.github.io/JANSTEST-Web/
 
 Una sola cuenta para las seis categorías del SAS (Administrativo/a,
 Auxiliar Administrativo/a, Celador/a, Celador/a-Conductor/a, Enfermería y TCAE),
-integradas dentro de la misma aplicación: banco de práctica de 30 preguntas por tema
+integradas dentro de la misma aplicación: banco de práctica de 40 preguntas por tema
 con justificación, exámenes oficiales anteriores con anuladas y reservas, preguntas
 oficiales vigentes, más repetidas con refuerzo, simulacro oficial cronometrado,
 simulacro diario, banco de errores e historial por categoría.
@@ -42,3 +42,5 @@ redistribución solo con autorización previa del autor. Ver LICENSE.
 ## Aviso legal
 
 JANSTEST es una herramienta privada y no oficial, sin afiliación con el SAS ni la Junta de Andalucía. El descargo de responsabilidad, las condiciones de uso y la privacidad están en `legal.html` y se enlazan desde la aplicación; el registro exige aceptarlos. Contacto para privacidad y protección de datos: pkbuscador@gmail.com.
+
+Fuente secundaria de temario consultada (sin copiar contenido): https://gratis.oposas.com/ — las preguntas se contrastan con BOJA y normativa vigente.
