@@ -41,4 +41,4 @@ redistribución solo con autorización previa del autor. Ver LICENSE.
 
 ## Aviso legal
 
-JANSTEST es una herramienta privada y no oficial, sin afiliación con el SAS ni la Junta de Andalucía. El descargo de responsabilidad, las condiciones de uso y la privacidad están en `legal.html` y se enlazan desde la aplicación; el registro exige aceptarlos.
+JANSTEST es una herramienta privada y no oficial, sin afiliación con el SAS ni la Junta de Andalucía. El descargo de responsabilidad, las condiciones de uso y la privacidad están en `legal.html` y se enlazan desde la aplicación; el registro exige aceptarlos. Contacto para privacidad y protección de datos: pkbuscador@gmail.com.
