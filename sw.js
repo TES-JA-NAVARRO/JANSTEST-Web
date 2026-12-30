@@ -1,5 +1,5 @@
-const CACHE = 'janstest-web-v8';
-const ASSETS = ['./', 'index.html', 'app.js', 'icon.png', 'icon-192.png', 'manifest.webmanifest'];
+const CACHE = 'janstest-web-v9';
+const ASSETS = ['./', 'index.html', 'app.js?v=9', 'icon.png', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -12,11 +12,12 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
-  // Red primero (para recibir actualizaciones); la copia guardada sirve sin conexión,
-  // incluidos los datos de cada categoría ya descargada.
-  e.respondWith(fetch(e.request).then(r => {
+  // Red primero y sin caché HTTP para HTML/JS: las actualizaciones llegan al abrir;
+  // la copia guardada solo sirve sin conexión.
+  const fresco = e.request.mode === 'navigate' || /\.(html|js)$/.test(url.pathname);
+  e.respondWith(fetch(e.request, fresco ? { cache: 'no-store' } : undefined).then(r => {
     const copy = r.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy));
     return r;
-  }).catch(() => caches.match(e.request)));
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
