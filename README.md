@@ -10,11 +10,13 @@ con justificación, exámenes oficiales anteriores con anuladas y reservas, preg
 oficiales vigentes, más repetidas con refuerzo, simulacro oficial cronometrado,
 simulacro diario, banco de errores e historial por categoría.
 
-**Cuentas locales, sin servidor:** la cuenta, el historial y el banco de errores se
-guardan solo en el navegador de cada dispositivo (localStorage). No se sincronizan
-entre dispositivos ni con la app Android. El primer registro de cada dispositivo es
-el administrador local (listar, desactivar, eliminar y restablecer contraseñas de los
-usuarios de ese dispositivo). Hay copia de seguridad exportable desde «Mi cuenta».
+**Cuentas en la nube (Supabase):** registro con correo, historial y banco de
+errores por categoría sincronizados entre web, iPhone y app Android, con RLS
+(cada usuario solo ve lo suyo) y panel de administración para el administrador
+(el primer registro). Sin conexión se estudia con la caché local y se sincroniza
+al volver la red. El historial local de la versión anterior se puede importar
+desde «Mi cuenta». Esquema y políticas en `supabase.sql` (ejecutar una vez en el
+SQL Editor del proyecto Supabase).
 
 En Android muestra el botón de descarga de la APK oficial:
 https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest
