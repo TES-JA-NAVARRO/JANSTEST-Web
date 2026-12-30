@@ -22,8 +22,11 @@ confirmarlo, y la recuperación de contraseña es automática por correo
 URL que debe estar permitida en Supabase > Authentication > URL Configuration):
 al abrir el enlace se muestra la pantalla para elegir la nueva contraseña.
 
-En Android muestra el botón de descarga de la APK oficial:
+En el navegador Android muestra el botón de descarga de la APK oficial:
 https://github.com/TES-JA-NAVARRO/JANSTEST/releases/latest
+Dentro de la APK (se detecta por el user agent `JANSTEST-Android/x.y.z`) ese
+botón no aparece: en su lugar hay «Buscar actualizaciones», y al abrir la app
+se comprueba automáticamente si hay versión nueva, con aviso y descarga.
 
 Los datos de cada categoría se cargan bajo demanda desde `data/<categoría>.json`
 y quedan en caché para estudiar sin conexión tras la primera visita a la categoría.
