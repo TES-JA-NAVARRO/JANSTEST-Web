@@ -1,5 +1,5 @@
-const CACHE = 'janstest-web-v10';
-const ASSETS = ['./', 'index.html', 'app.js?v=10', 'icon.png', 'icon-192.png', 'manifest.webmanifest'];
+const CACHE = 'janstest-web-v11';
+const ASSETS = ['./', 'index.html', 'app.js?v=11', 'legal.html', 'icon.png', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
