@@ -399,7 +399,8 @@ function traducirErrorAuth(msg) {
   if (/Invalid login credentials/i.test(m)) return "Correo o contraseña incorrectos.";
   if (/Email not confirmed/i.test(m)) return "Confirma tu cuenta desde el correo que te enviamos y vuelve a entrar.";
   if (/already registered|already exists/i.test(m)) return "Ese correo ya tiene cuenta. Entra con él o recupera la contraseña.";
-  if (/profiles|schema cache|does not exist/i.test(m)) return "La base de datos aún no está creada. El administrador debe ejecutar el SQL de Supabase (supabase.sql).";
+  if (/permission denied/i.test(m)) return "Tu cuenta existe, pero faltan permisos en la base de datos para cargar tu perfil. El administrador debe ejecutar supabase-permisos.sql en Supabase y después entra con tu correo y contraseña (no te registres otra vez).";
+  if (/schema cache|relation .* does not exist|table .* not found/i.test(m)) return "La base de datos aún no está creada. El administrador debe ejecutar el SQL de Supabase (supabase.sql).";
   if (/rate limit|too many|over_email_send_rate_limit/i.test(m)) return "Se han pedido demasiados correos en poco tiempo. Espera unos minutos y vuelve a intentarlo.";
   if (/same.*password|different from the old/i.test(m)) return "La nueva contraseña debe ser distinta de la anterior.";
   if (/weak|at least 6|password.*short/i.test(m)) return "Esa contraseña es demasiado corta o débil. Usa al menos 6 caracteres.";
