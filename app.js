@@ -37,8 +37,8 @@ const apkMatch = /JANSTEST-Android\/([\d.]+)/.exec(navigator.userAgent || "");
 const esApk = !!apkMatch || /;\s*wv\)/i.test(navigator.userAgent || "") ||
   (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
 const versionApk = apkMatch ? apkMatch[1] : "";
-const VERSION_WEB = "11";
-const VERSION_LEGAL = "1.0";
+const VERSION_WEB = "12";
+const VERSION_LEGAL = "1.1";
 const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (/Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
 
@@ -1113,7 +1113,7 @@ function vistaCuenta() {
     </div>
     <div class="card"><h3>⚖️ Aviso legal y privacidad</h3>
       <p class="note">JANSTEST es una herramienta privada y no oficial. Consulta el descargo de responsabilidad,
-      las condiciones de uso, la propiedad intelectual y cómo se tratan tus datos en Supabase.</p>
+      las condiciones de uso, la propiedad intelectual y cómo se tratan tus datos en Supabase. Para ejercer tus derechos de protección de datos o pedir la rectificación de tus datos, escribe a <a href="mailto:pkbuscador@gmail.com">pkbuscador@gmail.com</a>.</p>
       <button class="btn gris bloque" type="button" data-legal>Leer aviso legal, condiciones y privacidad</button>
     </div>
     ${botonApk(true)}
@@ -1242,11 +1242,11 @@ async function vistaAdmin() {
   if ("serviceWorker" in navigator) {
     let recargando = false;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
-      if (recargando || sessionStorage.getItem("janstest_sw_reload_v11")) return;
-      recargando = true; sessionStorage.setItem("janstest_sw_reload_v11", "1");
+      if (recargando || sessionStorage.getItem("janstest_sw_reload_v12")) return;
+      recargando = true; sessionStorage.setItem("janstest_sw_reload_v12", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=11", { updateViaCache: "none" })
+    navigator.serviceWorker.register("sw.js?v=12", { updateViaCache: "none" })
       .then(function (reg) { return reg.update(); }).catch(function () {});
   }
   // Dentro de la APK: comprobación automática de actualización al abrir;
